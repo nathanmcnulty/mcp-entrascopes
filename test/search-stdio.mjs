@@ -72,7 +72,7 @@ if (process.env.SYNTHETIC_STDIO_PRELOAD === "1") {
       console.log(JSON.stringify({ scenario: task, label, ...data.metrics }));
     }
   }
-  console.log("All default tool-result frames byte-identical; every successful call verified text/structured parity.");
+  console.error("All default tool-result frames byte-identical; every successful call verified text/structured parity.");
 }
 
 async function run(entry, spec, compact = false) {
