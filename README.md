@@ -66,6 +66,61 @@ The package is prepared for npm publication but is not claimed to be published i
 
 Other MCP clients can launch `node dist/index.js` over stdio.
 
+### First query in Codex
+
+After restarting Codex, ask it to use the `entrascopes` MCP tools. The following
+prompts describe a synthetic example; the made-up ID and scope are not values
+from ROADtools and will not match the published dataset:
+
+1. Ask: `Search for the application named Contoso Demo Agent.` Use
+   `search_entra_applications` with `{"query":"Contoso Demo Agent"}`. A real
+   search returns candidate app IDs and the dataset provenance; this fabricated
+   name returns no result against the normal published dataset.
+2. To inspect a known app, call `get_entra_application` with its exact
+   `app_id`, for example `11111111-1111-4111-8111-111111111111`. Search is for
+   discovery; exact ID lookup is for the selected app. Add `resource` or `scope`
+   to filter its published grants. Scope matching is exact by default; set
+   `scope_match` to `contains` only to discover partial matches.
+3. Ask `get_entrascopes_data_status` for the current dataset's source URLs,
+   fetch time, cache origin, and counts. Ask
+   `compare_entrascopes_scope_history` separately to compare published changes
+   between immutable ROADtools revisions. History is not the current snapshot;
+   it reports the base and head commit SHAs. For a reproducible comparison,
+   provide distinct full 40-character `base_ref` and `head_ref` SHAs.
+
+For a successful lookup against the normal dataset, replace the fabricated
+search name with an app name you expect in the published data, then copy the
+returned `appId` into the exact lookup. Do not use the example ID or scope as
+real metadata.
+
+An empty search (`totalMatches: 0`) means no matching published metadata was
+found for those filters. Check spelling and filters, then use a broader search;
+it does not establish whether an app exists in a tenant. If a call returns an
+MCP error, check that the server is configured and restarted, then call the
+status tool. A source or cache loading error needs the configured source/cache
+corrected before retrying; a malformed search input should be corrected and
+resent. Search requires at least one criterion, IDs must be GUID-formatted, and
+history refs must be full commit SHAs. A valid empty dataset is distinct from a
+failed dataset load and has zero application counts in status.
+
+The server reports upstream-published delegated OAuth scope metadata (`scp`).
+Neither a listed scope nor a published history change proves tenant consent,
+application presence in a tenant, or token issuance/acceptance. Verify tenant
+state separately using authorized tenant-specific data.
+
+If the clone path contains spaces, quote it in both PowerShell commands, for
+example:
+
+```powershell
+git clone https://github.com/nathanmcnulty/mcp-entrascopes.git "E:\work tools\mcp-entrascopes"
+Set-Location "E:\work tools\mcp-entrascopes"
+npm ci
+npm run build
+codex mcp add entrascopes -- node "E:\work tools\mcp-entrascopes\dist\index.js"
+```
+
+Restart Codex after changing the MCP configuration.
+
 ## Data and caching
 
 The server lazily downloads:
