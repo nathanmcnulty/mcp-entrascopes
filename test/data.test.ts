@@ -1,9 +1,58 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { execFile } from "node:child_process";
+import { mkdtemp, open, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
+import { promisify } from "node:util";
 
 import { EntraScopesDataProvider } from "../src/data.js";
+
+test("publishes a complete replacement while a reader holds the previous cache open", async () => {
+  const directory = await mkdtemp(join(process.env.TMPDIR ?? ".", "snapshot-cache-"));
+  try {
+    const cacheFile = join(directory, "datasets.json");
+    const previous = JSON.stringify({
+      version: 1,
+      fetchedAt: "2000-01-01T00:00:00.000Z",
+      scopesData: { apps: { previous: { name: "Previous App" } } },
+      resourcesData: [],
+    });
+    await writeFile(cacheFile, previous);
+    const reader = await open(cacheFile, "r");
+    try {
+      const dataModule = new URL("../src/data.js", import.meta.url);
+      await promisify(execFile)(process.execPath, [
+        "--input-type=module",
+        "--eval",
+        `
+          import { EntraScopesDataProvider } from ${JSON.stringify(dataModule.href)};
+          const provider = new EntraScopesDataProvider({
+            cacheFile: process.argv[1],
+            scopesUrl: "https://fixtures.example.test/scopes",
+            resourcesUrl: "https://fixtures.example.test/resources",
+            fetcher: async (url) => Response.json(url.endsWith("/scopes")
+              ? { apps: { refreshed: { name: "Refreshed App" } } }
+              : []),
+          });
+          const snapshot = await provider.getSnapshot();
+          if (snapshot.origin !== "remote") throw new Error("Expected a remote snapshot");
+        `,
+        cacheFile,
+      ], { timeout: 10_000 });
+      assert.equal(await reader.readFile("utf8"), previous);
+      const published = JSON.parse(await readFile(cacheFile, "utf8"));
+      assert.ok(Date.parse(published.fetchedAt) > Date.parse("2000-01-01T00:00:00.000Z"));
+      assert.equal(published.version, 1);
+      assert.deepEqual(published.scopesData, { apps: { refreshed: { name: "Refreshed App" } } });
+      assert.deepEqual(published.resourcesData, []);
+      assert.deepEqual(await readdir(directory), ["datasets.json"]);
+    } finally {
+      await reader.close();
+    }
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
 
 test("refreshes a fresh cache with malformed datasets", async (t) => {
   const scopesUrl = "https://fixtures.example.test/scopes";
