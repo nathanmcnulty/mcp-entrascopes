@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 
@@ -277,8 +277,17 @@ export class EntraScopesDataProvider {
 
   private async writeCache(document: CacheDocument): Promise<void> {
     try {
-      await mkdir(dirname(this.cacheFile), { recursive: true });
-      await writeFile(this.cacheFile, JSON.stringify(document), "utf8");
+      const directory = dirname(this.cacheFile);
+      await mkdir(directory, { recursive: true });
+      const stagingDirectory = await mkdtemp(join(directory, ".entrascopes-"));
+      try {
+        const stagedCache = join(stagingDirectory, "datasets.json");
+        await writeFile(stagedCache, JSON.stringify(document), "utf8");
+        // Publish only after the complete document is on the same filesystem.
+        await rename(stagedCache, this.cacheFile);
+      } finally {
+        await rm(stagingDirectory, { recursive: true, force: true });
+      }
     } catch (error) {
       console.error(`mcp-entrascopes: unable to write cache: ${String(error)}`);
     }
