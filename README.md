@@ -93,6 +93,14 @@ search name with an app name you expect in the published data, then copy the
 returned `appId` into the exact lookup. Do not use the example ID or scope as
 real metadata.
 
+For identity-first searches, add `"compact": true` to return app IDs, names,
+and client flags with the same pagination and dataset provenance. Compact rows
+keep matching grant evidence when you filter by scope or resource and matching
+redirect evidence when you filter by redirect URI. Scope and resource must
+match the same grant. Pass `nextOffset` as `offset` with the same search arguments
+to continue. Look up the exact `app_id` for grant details and set
+`include_redirect_uris: true` when you need the published redirect URI list.
+
 An empty search (`totalMatches: 0`) means no matching published metadata was
 found for those filters. Check spelling and filters, then use a broader search;
 it does not establish whether an app exists in a tenant. If a call returns an
