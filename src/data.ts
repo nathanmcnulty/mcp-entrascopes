@@ -209,7 +209,7 @@ export class EntraScopesDataProvider {
   private readonly fetcher: typeof fetch;
   private readonly githubToken: string | undefined;
   private memory: DataSnapshot | undefined;
-  private pending: Promise<DataSnapshot> | undefined;
+  private pending: { forceRefresh: boolean; result: Promise<DataSnapshot> } | undefined;
   private readonly history = new Map<
     string,
     { expiresAt: number; pending: Promise<ScopeHistory> }
@@ -229,14 +229,24 @@ export class EntraScopesDataProvider {
     if (!forceRefresh && this.memory && this.isFresh(this.memory.fetchedAt)) {
       return this.memory;
     }
-    if (!forceRefresh && this.pending) return this.pending;
+    if (this.pending) {
+      if (!forceRefresh || this.pending.forceRefresh) return this.pending.result;
 
-    this.pending = this.load(forceRefresh).finally(() => {
-      this.pending = undefined;
-    });
-    const snapshot = await this.pending;
-    this.memory = snapshot;
-    return snapshot;
+      // A normal load may return cached data. Wait before starting a forced load.
+      await this.pending.result.catch(() => undefined);
+      return this.getSnapshot(true);
+    }
+
+    const result = this.load(forceRefresh)
+      .then((snapshot) => {
+        this.memory = snapshot;
+        return snapshot;
+      })
+      .finally(() => {
+        this.pending = undefined;
+      });
+    this.pending = { forceRefresh, result };
+    return result;
   }
 
   private isFresh(fetchedAt: string): boolean {
@@ -452,7 +462,11 @@ export class EntraScopesDataProvider {
       const scopesData = await this.fetchJson(this.scopesUrl);
       let resourcesData: unknown = cached?.document.resourcesData ?? [];
       try {
-        resourcesData = await this.fetchJson(this.resourcesUrl);
+        const fetchedResources = await this.fetchJson(this.resourcesUrl);
+        if (!Array.isArray(fetchedResources)) {
+          throw new Error("The resource dataset is not an array.");
+        }
+        resourcesData = fetchedResources;
       } catch (error) {
         console.error(`mcp-entrascopes: resource-name enrichment unavailable: ${String(error)}`);
       }
