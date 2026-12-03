@@ -243,19 +243,23 @@ export class EntraScopesDataProvider {
     return Date.now() - Date.parse(fetchedAt) <= this.cacheTtlMs;
   }
 
-  private async readCache(): Promise<CacheDocument | undefined> {
+  private async readCache(): Promise<{ document: CacheDocument; snapshot: DataSnapshot } | undefined> {
     try {
       const parsed = JSON.parse(await readFile(this.cacheFile, "utf8")) as unknown;
       if (
         !isRecord(parsed) ||
         parsed.version !== 1 ||
-        typeof parsed.fetchedAt !== "string" ||
-        !("scopesData" in parsed) ||
-        !("resourcesData" in parsed)
+        typeof parsed.fetchedAt !== "string"
       ) {
         return undefined;
       }
-      return parsed as unknown as CacheDocument;
+      const document: CacheDocument = {
+        version: parsed.version,
+        fetchedAt: parsed.fetchedAt,
+        scopesData: parsed.scopesData,
+        resourcesData: parsed.resourcesData,
+      };
+      return { document, snapshot: this.snapshotFromCache(document, "cache-fresh") };
     } catch {
       return undefined;
     }
@@ -440,13 +444,13 @@ export class EntraScopesDataProvider {
 
   private async load(forceRefresh: boolean): Promise<DataSnapshot> {
     const cached = await this.readCache();
-    if (!forceRefresh && cached && this.isFresh(cached.fetchedAt)) {
-      return this.snapshotFromCache(cached, "cache-fresh");
+    if (!forceRefresh && cached && this.isFresh(cached.document.fetchedAt)) {
+      return cached.snapshot;
     }
 
     try {
       const scopesData = await this.fetchJson(this.scopesUrl);
-      let resourcesData: unknown = cached?.resourcesData ?? [];
+      let resourcesData: unknown = cached?.document.resourcesData ?? [];
       try {
         resourcesData = await this.fetchJson(this.resourcesUrl);
       } catch (error) {
@@ -465,7 +469,7 @@ export class EntraScopesDataProvider {
     } catch (error) {
       if (!cached) throw error;
       console.error(`mcp-entrascopes: using stale cache after refresh failed: ${String(error)}`);
-      return this.snapshotFromCache(cached, "cache-stale");
+      return { ...cached.snapshot, origin: "cache-stale" };
     }
   }
 }
