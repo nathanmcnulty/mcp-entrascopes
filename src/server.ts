@@ -116,7 +116,7 @@ export function createServer(
     {
       title: "Search Entra applications and scopes",
       description:
-        "Search Microsoft first-party applications by app name/ID, published delegated scope, resource name/ID/API URI, reply URI, FOCI status, or public-client status. This is not tenant consent state.",
+        "Find Microsoft first-party apps by name/ID, delegated scope, resource, redirect URI, FOCI, or public-client status. Scope and resource must match the same grant. Use nextOffset with the same filters for more results. For an exact app ID, use get_entra_application.",
       inputSchema: z.object({
         query: z.string().min(1).optional().describe("Partial application name or app ID."),
         scope: z.string().min(1).optional().describe("OAuth scope name to match."),
@@ -129,12 +129,13 @@ export function createServer(
         scope_match: z.enum(["exact", "contains"]).default("exact"),
         foci: z.boolean().optional().describe("Filter family-of-client-IDs applications."),
         public_client: z.boolean().optional().describe("Filter public client applications."),
+        compact: z.boolean().optional().describe("Return app identity and filter evidence without overall per-app grant and scope counts."),
         offset: z.number().int().min(0).default(0),
         limit: z.number().int().min(1).max(50).default(20),
       }),
       annotations: readOnlyAnnotations,
     },
-    async ({ query, scope, resource, redirect_uri, scope_match, foci, public_client, offset, limit }) => {
+    async ({ query, scope, resource, redirect_uri, scope_match, foci, public_client, compact, offset, limit }) => {
       try {
         const snapshot = await provider.getSnapshot();
         return result(
@@ -146,6 +147,7 @@ export function createServer(
             scopeMatch: scope_match,
             ...(foci === undefined ? {} : { foci }),
             ...(public_client === undefined ? {} : { publicClient: public_client }),
+            ...(compact === undefined ? {} : { compact }),
             offset,
             limit,
           }),

@@ -67,7 +67,7 @@ test("searches by exact scope and resource name", () => {
 
   assert.equal(result.totalMatches, 1);
   assert.equal(result.applications[0]?.name, "Example Admin");
-  assert.deepEqual(result.applications[0]?.matchingGrants[0]?.scopes, [
+  assert.deepEqual(result.applications[0]?.matchingGrants?.[0]?.scopes, [
     "Application.Read.All",
   ]);
 });
@@ -79,7 +79,7 @@ test("searches resources by identifier URI", () => {
 
   assert.equal(result.totalMatches, 2);
   assert.equal(
-    result.applications[0]?.matchingGrants[0]?.resourceId,
+    result.applications[0]?.matchingGrants?.[0]?.resourceId,
     "00000003-0000-0000-c000-000000000000",
   );
 });
@@ -301,4 +301,53 @@ test("treats scope value casing as an exact historical change", () => {
       ["removed", "Scope.Read"],
     ],
   );
+});
+
+test("compact search preserves filtered evidence and omits unrequested summaries", () => {
+  const appId = "f0000000-0000-0000-0000-000000000001";
+  const grants = Array.from({ length: 21 }, (_, i) => ({
+    resourceId: `f0000000-0000-0000-0001-${String(i).padStart(12, "0")}`,
+    resourceName: "Synthetic API",
+    resourceAliases: ["https://api.example.test"],
+    scopes: ["Synthetic.Read", "Synthetic.Other"],
+  }));
+  const redirectUris = grants.map((_, i) => `https://reply.example.test/${i}`);
+  const synthetic = createTestSnapshot([{
+    appId,
+    name: "Synthetic app",
+    foci: false,
+    publicClient: true,
+    preferredInteractiveRedirectUri: null,
+    preferredNoninteractiveRedirectUri: null,
+    redirectUris,
+    grants,
+  }]);
+
+  const { applications: identities, ...identityPage } = searchApplications(synthetic, {
+    query: "Synthetic",
+    compact: true,
+  });
+  const { applications: full, ...fullPage } = searchApplications(synthetic, { query: "Synthetic" });
+  assert.deepEqual(identityPage, fullPage);
+  assert.deepEqual(identities, [{ appId, name: "Synthetic app", foci: false, publicClient: true }]);
+  assert.deepEqual(searchApplications(synthetic, {
+    query: "Synthetic",
+    compact: false,
+  }).applications, full);
+
+  const { applications: filtered } = searchApplications(synthetic, {
+    scope: "Synthetic.Read",
+    resource: "api.example.test",
+    redirectUri: "reply.example.test",
+    compact: true,
+  });
+  assert.deepEqual(filtered, [{
+    ...identities[0],
+    totalMatchingResourceCount: 21,
+    matchingGrantsTruncated: true,
+    matchingGrants: grants.slice(0, 20).map((grant) => ({ ...grant, scopes: ["Synthetic.Read"] })),
+    totalMatchingRedirectUriCount: 21,
+    matchingRedirectUrisTruncated: true,
+    matchingRedirectUris: redirectUris.slice(0, 20),
+  }]);
 });

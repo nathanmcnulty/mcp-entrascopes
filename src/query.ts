@@ -10,6 +10,7 @@ export interface SearchOptions {
   scopeMatch?: ScopeMatch;
   foci?: boolean;
   publicClient?: boolean;
+  compact?: boolean;
   offset?: number;
   limit?: number;
 }
@@ -138,29 +139,47 @@ export function searchApplications(snapshot: DataSnapshot, options: SearchOption
     );
     if ((scope || resource) && matchingGrants.length === 0) return [];
 
-    const scopeCount = application.grants.reduce(
-      (count, grant) => count + grant.scopes.length,
-      0,
-    );
     const matchingRedirectUris = redirectUri
       ? application.redirectUris.filter((candidate) => includes(candidate, redirectUri))
       : [];
+    const identity = {
+      appId: application.appId,
+      name: application.name,
+      foci: application.foci,
+      publicClient: application.publicClient,
+    };
+    const grantEvidence = {
+      totalMatchingResourceCount: matchingGrants.length,
+      matchingGrantsTruncated: matchingGrants.length > 20,
+      matchingGrants: (scope || resource)
+        ? matchingGrants.slice(0, 20).map((grant) => grantSummary(grant, scope, scopeMatch))
+        : [],
+    };
+    const redirectEvidence = {
+      totalMatchingRedirectUriCount: matchingRedirectUris.length,
+      matchingRedirectUrisTruncated: matchingRedirectUris.length > 20,
+      matchingRedirectUris: matchingRedirectUris.slice(0, 20),
+    };
+    if (options.compact) {
+      return [
+        {
+          ...identity,
+          ...(scope || resource ? grantEvidence : {}),
+          ...(redirectUri ? redirectEvidence : {}),
+        },
+      ];
+    }
+
     return [
       {
-        appId: application.appId,
-        name: application.name,
-        foci: application.foci,
-        publicClient: application.publicClient,
+        ...identity,
         resourceCount: application.grants.length,
-        scopeCount,
-        totalMatchingResourceCount: matchingGrants.length,
-        matchingGrantsTruncated: matchingGrants.length > 20,
-        matchingGrants: (scope || resource)
-          ? matchingGrants.slice(0, 20).map((grant) => grantSummary(grant, scope, scopeMatch))
-          : [],
-        totalMatchingRedirectUriCount: matchingRedirectUris.length,
-        matchingRedirectUrisTruncated: matchingRedirectUris.length > 20,
-        matchingRedirectUris: matchingRedirectUris.slice(0, 20),
+        scopeCount: application.grants.reduce(
+          (count, grant) => count + grant.scopes.length,
+          0,
+        ),
+        ...grantEvidence,
+        ...redirectEvidence,
       },
     ];
   });
