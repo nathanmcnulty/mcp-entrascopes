@@ -107,9 +107,11 @@ it does not establish whether an app exists in a tenant. If a call returns an
 MCP error, check that the server is configured and restarted, then call the
 status tool. A source or cache loading error needs the configured source/cache
 corrected before retrying; a malformed search input should be corrected and
-resent. Search requires at least one criterion, IDs must be GUID-formatted, and
-history refs must be full commit SHAs. A valid empty dataset is distinct from a
-failed dataset load and has zero application counts in status.
+resent. Search requires at least one criterion. The exact `app_id` must be a
+GUID. The search `query` and `resource` fields can match partial application and
+resource IDs, respectively. History refs must be full commit SHAs. A valid
+empty dataset is distinct from a failed dataset load and has zero application
+counts in status.
 
 The server reports upstream-published delegated OAuth scope metadata (`scp`).
 Neither a listed scope nor a published history change proves tenant consent,
